@@ -1,0 +1,50 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app-1:
+    build: .
+    environment:
+      PORT: "3000"
+      INSTANCE_ID: "app-1"
+      REDIS_URL: "redis://redis:6379"
+      ENABLE_SIMULATOR: "true"
+      DATABASE_PATH: "/app/data/krikbuzz.db"
+      JWT_SECRET: "${JWT_SECRET:-dev-cluster-secret-change-me}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    volumes:
+      - krikbuzz-data:/app/data
+    ports:
+      - "3001:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  app-2:
+    build: .
+    environment:
+      PORT: "3000"
+      INSTANCE_ID: "app-2"
+      REDIS_URL: "redis://redis:6379"
+      # Only one leader runs the demo simulator; app-2 receives every ball via Redis pub/sub
+      ENABLE_SIMULATOR: "false"
+      DATABASE_PATH: "/app/data/krikbuzz.db"
+      JWT_SECRET: "${JWT_SECRET:-dev-cluster-secret-change-me}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    volumes:
+      - krikbuzz-data:/app/data
+    ports:
+      - "3002:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  krikbuzz-data:
