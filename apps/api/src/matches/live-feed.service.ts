@@ -1,6 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { config } from '../config.js';
 import { StoreService } from '../db/store.js';
+
+const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 
 export type LiveMatchState = 'live' | 'upcoming' | 'recent';
 
@@ -241,7 +246,7 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     const cached = this.store.getCache<CachedFeedPayload>(FEED_CACHE_KEY);
-    if (cached) {
+    if (cached && (cached.value.matches?.length ?? 0) > 0) {
       this.matches = (cached.value.matches ?? [])
         .filter((m) => !isPlaceholderMatch(m.name, m.teams.map((t) => t.name)))
         .map((m) => {
@@ -254,6 +259,8 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
       this.hitsLimit = cached.value.hitsLimit ?? null;
       this.totalRows = cached.value.totalRows ?? this.matches.length;
       this.lastSyncedAt = cached.updatedAt;
+    } else {
+      this.loadRecentSeedIfPresent();
     }
 
     if (config.cricketApiKey) {
@@ -264,6 +271,36 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
       this.timer = setInterval(() => {
         void this.syncFromProvider(false);
       }, DEFAULT_TTL_MS);
+    }
+  }
+
+  private loadRecentSeedIfPresent(): void {
+    const candidates = [
+      resolve(CURRENT_DIR, '../../src/matches/recent-matches-seed.json'),
+      resolve(CURRENT_DIR, './recent-matches-seed.json'),
+    ];
+    for (const filePath of candidates) {
+      if (!existsSync(filePath)) continue;
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as {
+          matches?: LiveWorldMatch[];
+        };
+        const recent = (parsed.matches ?? [])
+          .filter((m) => m && m.id && m.name && !isPlaceholderMatch(m.name, m.teams.map((t) => t.name)))
+          .map((m) => ({
+            ...m,
+            matchStarted: true,
+            matchEnded: true,
+            state: 'recent' as const,
+          }));
+        if (recent.length > 0) {
+          this.matches = this.sortMatches(recent);
+          this.totalRows = this.matches.length;
+        }
+        return;
+      } catch {
+        // ignore unreadable seed file
+      }
     }
   }
 
@@ -381,7 +418,14 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
           return;
         }
 
-        this.matches = this.sortMatches(Array.from(merged.values()));
+        // Preserve previously seen completed results so Recent Results stays populated
+        for (const existing of this.matches) {
+          if (existing.state === 'recent' && !merged.has(existing.id)) {
+            merged.set(existing.id, existing);
+          }
+        }
+
+        this.matches = this.sortMatches(Array.from(merged.values())).slice(0, 120);
         this.totalRows = totalRows || this.matches.length;
         this.lastError = null;
         this.lastSyncedAt = this.store.setCache<CachedFeedPayload>(FEED_CACHE_KEY, {

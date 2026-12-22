@@ -232,19 +232,17 @@ function HomeContent() {
     [simMatches, pinnedIds],
   );
 
-  const counts = useMemo(
-    () => ({
-      all: worldMatches.length > 0 ? worldMatches.length : simMatches.length,
-      live:
-        worldMatches.length > 0
-          ? worldMatches.filter((m) => m.state === 'live').length
-          : simMatches.filter((s) => s.scoreboard.status === 'live').length,
+  const counts = useMemo(() => {
+    const worldLive = worldMatches.filter((m) => m.state === 'live').length;
+    const simLive = simMatches.filter((s) => s.scoreboard.status === 'live').length;
+    return {
+      all: worldMatches.length + (worldLive === 0 ? simMatches.length : 0),
+      live: worldLive > 0 ? worldLive : simLive,
       upcoming: worldMatches.filter((m) => m.state === 'upcoming').length,
       recent: worldMatches.filter((m) => m.state === 'recent').length,
       centre: simMatches.length,
-    }),
-    [worldMatches, simMatches],
-  );
+    };
+  }, [worldMatches, simMatches]);
 
   const tickerItems = useMemo(() => {
     const live = worldMatches.filter((m) => m.state === 'live');
@@ -448,42 +446,15 @@ function HomeContent() {
 
         {/* ALL MATCHES */}
         {!loading && !error && mainTab === 'all' && (
-          liveWorld.length + upcomingWorld.length + recentWorld.length === 0 ? (
-            filteredSim.length > 0 ? (
-              <div className="grouped-sections">
-                <section className="group-block">
-                  <div className="group-header">
-                    <h2>
-                      <span className="group-dot dot-live" aria-hidden="true" />
-                      Live Match Centre
-                    </h2>
-                    <span className="group-count">
-                      {filteredSim.length} {filteredSim.length === 1 ? 'match' : 'matches'}
-                    </span>
-                  </div>
-                  <div className="match-list">
-                    {filteredSim.map((summary) => (
-                      <MatchCard
-                        key={summary.match.id}
-                        summary={summary}
-                        flashSeq={flashMap[summary.match.id]}
-                        pinned={pinnedIds.includes(summary.match.id)}
-                        onTogglePin={togglePin}
-                      />
-                    ))}
-                  </div>
-                </section>
-              </div>
-            ) : (
-              <div className="empty-panel">
-                <p>No matches found matching your filter.</p>
-                {hasActiveFilters && (
-                  <button type="button" className="btn-primary-sm" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                )}
-              </div>
-            )
+          liveWorld.length + upcomingWorld.length + recentWorld.length + filteredSim.length === 0 ? (
+            <div className="empty-panel">
+              <p>No matches found matching your filter.</p>
+              {hasActiveFilters && (
+                <button type="button" className="btn-primary-sm" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
           ) : (
             <div className="grouped-sections">
               {liveWorld.length > 0 && (
@@ -503,6 +474,31 @@ function HomeContent() {
                         key={match.id}
                         match={match}
                         pinned={pinnedIds.includes(match.id)}
+                        onTogglePin={togglePin}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {liveWorld.length === 0 && filteredSim.length > 0 && (
+                <section className="group-block">
+                  <div className="group-header">
+                    <h2>
+                      <span className="group-dot dot-live" aria-hidden="true" />
+                      Live Match Centre
+                    </h2>
+                    <span className="group-count">
+                      {filteredSim.length} {filteredSim.length === 1 ? 'match' : 'matches'}
+                    </span>
+                  </div>
+                  <div className="match-list">
+                    {filteredSim.map((summary) => (
+                      <MatchCard
+                        key={summary.match.id}
+                        summary={summary}
+                        flashSeq={flashMap[summary.match.id]}
+                        pinned={pinnedIds.includes(summary.match.id)}
                         onTogglePin={togglePin}
                       />
                     ))}

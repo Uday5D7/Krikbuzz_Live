@@ -21,6 +21,7 @@ COPY --from=build --chown=node:node /app/packages/shared/package.json /app/packa
 COPY --from=build --chown=node:node /app/packages/shared/dist /app/packages/shared/dist
 COPY --from=build --chown=node:node /app/apps/api/package.json /app/apps/api/package.json
 COPY --from=build --chown=node:node /app/apps/api/dist /app/apps/api/dist
+COPY --from=build --chown=node:node /app/apps/api/src/matches/recent-matches-seed.json /app/apps/api/src/matches/recent-matches-seed.json
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 3000
