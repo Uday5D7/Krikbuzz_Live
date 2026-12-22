@@ -428,6 +428,7 @@ input {
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 2px solid var(--border);
   margin-bottom: 16px;
   background: var(--surface);

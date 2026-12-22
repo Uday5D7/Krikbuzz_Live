@@ -83,7 +83,7 @@ function HomeContent() {
     try {
       const [simRes, worldRes] = await Promise.all([
         api.listMatches(),
-        api.getLiveFeed().catch(() => null),
+        (manual ? api.refreshLiveFeed() : api.getLiveFeed()).catch(() => null),
       ]);
       setSimMatches(simRes.matches);
       if (worldRes) {
@@ -234,8 +234,11 @@ function HomeContent() {
 
   const counts = useMemo(
     () => ({
-      all: worldMatches.length,
-      live: worldMatches.filter((m) => m.state === 'live').length,
+      all: worldMatches.length > 0 ? worldMatches.length : simMatches.length,
+      live:
+        worldMatches.length > 0
+          ? worldMatches.filter((m) => m.state === 'live').length
+          : simMatches.filter((s) => s.scoreboard.status === 'live').length,
       upcoming: worldMatches.filter((m) => m.state === 'upcoming').length,
       recent: worldMatches.filter((m) => m.state === 'recent').length,
       centre: simMatches.length,
@@ -446,14 +449,41 @@ function HomeContent() {
         {/* ALL MATCHES */}
         {!loading && !error && mainTab === 'all' && (
           liveWorld.length + upcomingWorld.length + recentWorld.length === 0 ? (
-            <div className="empty-panel">
-              <p>No matches found matching your filter.</p>
-              {hasActiveFilters && (
-                <button type="button" className="btn-primary-sm" onClick={clearFilters}>
-                  Clear filters
-                </button>
-              )}
-            </div>
+            filteredSim.length > 0 ? (
+              <div className="grouped-sections">
+                <section className="group-block">
+                  <div className="group-header">
+                    <h2>
+                      <span className="group-dot dot-live" aria-hidden="true" />
+                      Live Match Centre
+                    </h2>
+                    <span className="group-count">
+                      {filteredSim.length} {filteredSim.length === 1 ? 'match' : 'matches'}
+                    </span>
+                  </div>
+                  <div className="match-list">
+                    {filteredSim.map((summary) => (
+                      <MatchCard
+                        key={summary.match.id}
+                        summary={summary}
+                        flashSeq={flashMap[summary.match.id]}
+                        pinned={pinnedIds.includes(summary.match.id)}
+                        onTogglePin={togglePin}
+                      />
+                    ))}
+                  </div>
+                </section>
+              </div>
+            ) : (
+              <div className="empty-panel">
+                <p>No matches found matching your filter.</p>
+                {hasActiveFilters && (
+                  <button type="button" className="btn-primary-sm" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )
           ) : (
             <div className="grouped-sections">
               {liveWorld.length > 0 && (
@@ -533,16 +563,30 @@ function HomeContent() {
 
         {!loading && !error && mainTab === 'live' && (
           liveWorld.length === 0 ? (
-            <div className="empty-panel">
-              <p>No live matches match right now.</p>
-              <button
-                type="button"
-                className="btn-primary-sm"
-                onClick={() => (hasActiveFilters ? clearFilters() : setMainTab('centre'))}
-              >
-                {hasActiveFilters ? 'Clear filters' : 'Open Ball-by-Ball Centre'}
-              </button>
-            </div>
+            worldMatches.length === 0 && filteredSim.length > 0 ? (
+              <div className="match-list">
+                {filteredSim.map((summary) => (
+                  <MatchCard
+                    key={summary.match.id}
+                    summary={summary}
+                    flashSeq={flashMap[summary.match.id]}
+                    pinned={pinnedIds.includes(summary.match.id)}
+                    onTogglePin={togglePin}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-panel">
+                <p>No live matches match right now.</p>
+                <button
+                  type="button"
+                  className="btn-primary-sm"
+                  onClick={() => (hasActiveFilters ? clearFilters() : setMainTab('centre'))}
+                >
+                  {hasActiveFilters ? 'Clear filters' : 'Open Ball-by-Ball Centre'}
+                </button>
+              </div>
+            )
           ) : (
             <div className="match-list">
               {liveWorld.map((match) => (
