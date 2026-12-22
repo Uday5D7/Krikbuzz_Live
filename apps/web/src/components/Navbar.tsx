@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { UserPublic } from '@krikbuzz/shared';
 import { api, loadStoredAuth, saveStoredAuth } from '@/lib/api';
 import { useToast } from './ToastProvider';
-import { ThemeToggle } from './ThemeToggle';
 
 export function Navbar({
   connectionStatus,
@@ -122,7 +121,6 @@ export function Navbar({
             <Link className="nav-item nav-hide-sm" href="/matches/demo">
               Match Centre
             </Link>
-            <ThemeToggle variant="nav" />
 
             {user ? (
               <div className="nav-menu-wrap" ref={menuRef}>

@@ -279,126 +279,13 @@ function LiveMatchDetailContent({ matchId }: { matchId: string }) {
               </button>
             </div>
 
-            {/* Real-time Innings Summary (always shown whenever match scores exist) */}
-            {(() => {
-              const fallbackSummary =
-                scorecard?.summary && scorecard.summary.length > 0
-                  ? scorecard.summary
-                  : match.score.map((s) => {
-                      const maxOvers =
-                        match.matchType === 'T20' ? 20 : match.matchType === 'ODI' ? 50 : null;
-                      const whole = Math.floor(s.overs);
-                      const frac = Math.round((s.overs - whole) * 10);
-                      const legalBalls = whole * 6 + Math.min(5, Math.max(0, frac));
-                      const progressPct = maxOvers
-                        ? Math.min(100, Math.round((legalBalls / (maxOvers * 6)) * 100))
-                        : null;
-                      return {
-                        inning: s.inning,
-                        runs: s.runs,
-                        wickets: s.wickets,
-                        overs: s.overs,
-                        legalBalls,
-                        maxOvers,
-                        progressPct,
-                        runRate: s.runRate,
-                        wicketsLeft: Math.max(0, 10 - s.wickets),
-                      };
-                    });
-
-              return (
-                <>
-                  {fallbackSummary.length > 0 && (
-                    <div className="sc-summary-grid">
-                      {fallbackSummary.map((s, idx) => (
-                        <div key={idx} className="sc-summary-card">
-                          <div className="sc-summary-top">
-                            <span className="inning-tile-name">{s.inning}</span>
-                            <span className="sc-rr-pill tabular">RR {s.runRate.toFixed(2)}</span>
-                          </div>
-                          <div className="sc-summary-score tabular">
-                            <strong>
-                              {s.runs}/{s.wickets}
-                            </strong>
-                            <span>
-                              ({s.overs}
-                              {s.maxOvers ? ` / ${s.maxOvers}` : ''} ov)
-                            </span>
-                          </div>
-                          {s.progressPct !== null && (
-                            <div
-                              className="sc-progress-track"
-                              role="progressbar"
-                              aria-valuenow={s.progressPct}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                              aria-label={`${s.inning} overs progress`}
-                            >
-                              <div
-                                className="sc-progress-fill"
-                                style={{ width: `${s.progressPct}%` }}
-                              />
-                            </div>
-                          )}
-                          <div className="sc-summary-meta tabular">
-                            <span>{s.wicketsLeft} wickets in hand</span>
-                            {s.maxOvers && (
-                              <span>
-                                {Math.max(0, s.maxOvers * 6 - s.legalBalls)} balls remaining
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="sc-facts-strip">
-                    <div>
-                      <small>Format</small>
-                      <strong>{match.matchType}</strong>
-                    </div>
-                    <div>
-                      <small>Venue</small>
-                      <strong>{match.venue}</strong>
-                    </div>
-                    {(scorecard?.tossWinner || match.tossWinner) && (
-                      <div>
-                        <small>Toss</small>
-                        <strong>
-                          {scorecard?.tossWinner ?? match.tossWinner}
-                          {(scorecard?.tossChoice ?? match.tossChoice)
-                            ? ` (${scorecard?.tossChoice ?? match.tossChoice})`
-                            : ''}
-                        </strong>
-                      </div>
-                    )}
-                    <div>
-                      <small>Status</small>
-                      <strong>{scorecard?.matchWinner ?? match.matchWinner ?? match.status}</strong>
-                    </div>
-                  </div>
-                </>
-              );
-            })()}
-
             {scLoading && (
-              <div
-                className="skeleton-card skeleton-block"
-                style={{ height: 180, marginTop: 16 }}
-                aria-busy="true"
-              />
+              <div className="skeleton-card skeleton-block" style={{ height: 180 }} aria-busy="true" />
             )}
 
             {!scLoading && scorecard && !scorecard.available && (
-              <div className="sc-notice" role="status">
-                <span>
-                  {scorecard.message ||
-                    'Detailed batting and bowling lines are not published for this fixture yet. Showing live innings summary and available squads.'}
-                </span>
-                <Link href="/matches/demo" className="btn-ghost-sm">
-                  Live Ball-by-Ball Centre →
-                </Link>
+              <div className="empty-panel">
+                <p>Full batting &amp; bowling scorecard is not available for this match yet.</p>
               </div>
             )}
 
@@ -482,42 +369,6 @@ function LiveMatchDetailContent({ matchId }: { matchId: string }) {
                   )}
                 </div>
               ))}
-
-            {/* Matched Team Squads (real 2026 rosters) */}
-            {!scLoading && scorecard?.squads && scorecard.squads.length > 0 && (
-              <div className="sc-squads-section">
-                <div className="section-heading" style={{ marginBottom: 12 }}>
-                  <h4 style={{ margin: 0 }}>Team Squads</h4>
-                  <small className="muted-sm">Updated {scorecard.squads[0]?.updatedAt}</small>
-                </div>
-                <div className="sc-squad-grid">
-                  {scorecard.squads.map((sq) => (
-                    <div key={sq.slug} className="sc-squad-card">
-                      <div className="sc-squad-head" style={{ borderTopColor: sq.color }}>
-                        <div>
-                          <strong>{sq.name}</strong>
-                          <small>Captain: {sq.captain}</small>
-                        </div>
-                        <Link href={`/teams/${sq.slug}`} className="btn-ghost-sm">
-                          Full squad
-                        </Link>
-                      </div>
-                      <ul className="sc-player-list">
-                        {sq.players.map((pl) => (
-                          <li key={pl.name} className="sc-player-row">
-                            <div>
-                              <strong>{pl.name}</strong>
-                              {pl.tag && <span className="sc-tag">{pl.tag}</span>}
-                            </div>
-                            <span className="muted-sm">{pl.role}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </section>
         )}
       </main>
