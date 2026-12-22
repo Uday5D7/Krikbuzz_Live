@@ -67,6 +67,29 @@ export interface LiveFeedResponse {
   meta: LiveFeedMeta;
 }
 
+export interface ScorecardSummaryInning {
+  inning: string;
+  runs: number;
+  wickets: number;
+  overs: number;
+  legalBalls: number;
+  maxOvers: number | null;
+  progressPct: number | null;
+  runRate: number;
+  wicketsLeft: number;
+}
+
+export interface ScorecardSquad {
+  slug: string;
+  name: string;
+  shortName: string;
+  color: string;
+  captain: string;
+  captainNote?: string;
+  updatedAt: string;
+  players: SquadPlayer[];
+}
+
 export interface LiveScorecardResponse {
   matchId: string;
   available: boolean;
@@ -95,6 +118,8 @@ export interface LiveScorecardResponse {
     extras: { r: number; b: number; lb: number; w: number; nb: number; p: number };
     totals: { r: number; w: number; o: number } | null;
   }>;
+  summary?: ScorecardSummaryInning[];
+  squads?: ScorecardSquad[];
   tossWinner: string | null;
   tossChoice: string | null;
   matchWinner: string | null;

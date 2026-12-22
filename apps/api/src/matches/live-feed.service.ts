@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { config } from '../config.js';
 import { StoreService } from '../db/store.js';
+import { CRICKET_TEAMS, type CricketTeam, type SquadPlayer } from '../teams/teams.data.js';
 
 export type LiveMatchState = 'live' | 'upcoming' | 'recent';
 
@@ -88,11 +89,37 @@ export interface LiveScorecardInning {
   totals: { r: number; w: number; o: number } | null;
 }
 
+export interface ScorecardSummaryInning {
+  inning: string;
+  runs: number;
+  wickets: number;
+  overs: number;
+  legalBalls: number;
+  maxOvers: number | null;
+  progressPct: number | null;
+  runRate: number;
+  wicketsLeft: number;
+}
+
+export interface ScorecardSquad {
+  slug: string;
+  name: string;
+  shortName: string;
+  color: string;
+  captain: string;
+  captainNote?: string;
+  updatedAt: string;
+  players: SquadPlayer[];
+}
+
 export interface LiveScorecardResponse {
   matchId: string;
   available: boolean;
   message: string | null;
+  transient?: boolean;
   innings: LiveScorecardInning[];
+  summary: ScorecardSummaryInning[];
+  squads: ScorecardSquad[];
   tossWinner: string | null;
   tossChoice: string | null;
   matchWinner: string | null;
@@ -129,12 +156,92 @@ interface CachedFeedPayload {
   totalRows: number;
 }
 
+const TEAM_ALIASES: Record<string, string> = {
+  'royal challengers bangalore': 'rcb',
+  'rcb': 'rcb',
+  'kings xi punjab': 'pbks',
+  'delhi daredevils': 'dc',
+  'united states of america': 'usa',
+  'u.s.a.': 'usa',
+  'ind-w': 'india-women',
+  'india w': 'india-women',
+  'aus-w': 'australia-women',
+  'australia w': 'australia-women',
+  'eng-w': 'england-women',
+  'england w': 'england-women',
+  'sl-w': 'sri-lanka-women',
+  'sri lanka w': 'sri-lanka-women',
+};
+
+function findTeamSquad(team: LiveTeamInfo): CricketTeam | null {
+  const normName = team.name.trim().toLowerCase();
+  const normShort = team.shortName.trim().toLowerCase();
+  const aliasSlug = TEAM_ALIASES[normName] ?? TEAM_ALIASES[normShort];
+  if (aliasSlug) {
+    const byAlias = CRICKET_TEAMS.find((t) => t.slug === aliasSlug);
+    if (byAlias) return byAlias;
+  }
+  return (
+    CRICKET_TEAMS.find((t) => t.name.toLowerCase() === normName) ??
+    CRICKET_TEAMS.find((t) => t.shortName.toLowerCase() === normShort && !normName.includes('women')) ??
+    null
+  );
+}
+
+function buildScorecardSummary(match: LiveWorldMatch): ScorecardSummaryInning[] {
+  const maxOvers = match.matchType === 'T20' ? 20 : match.matchType === 'ODI' ? 50 : null;
+  return match.score.map((s) => {
+    const legalBalls = normalizeOversToBalls(s.overs);
+    const maxBalls = maxOvers ? maxOvers * 6 : null;
+    const progressPct = maxBalls ? Math.min(100, Math.round((legalBalls / maxBalls) * 100)) : null;
+    return {
+      inning: s.inning,
+      runs: s.runs,
+      wickets: s.wickets,
+      overs: s.overs,
+      legalBalls,
+      maxOvers,
+      progressPct,
+      runRate: s.runRate,
+      wicketsLeft: Math.max(0, 10 - s.wickets),
+    };
+  });
+}
+
+function buildMatchedSquads(match: LiveWorldMatch): ScorecardSquad[] {
+  const seen = new Set<string>();
+  const squads: ScorecardSquad[] = [];
+  for (const team of match.teams) {
+    const found = findTeamSquad(team);
+    if (!found || seen.has(found.slug)) continue;
+    seen.add(found.slug);
+    squads.push({
+      slug: found.slug,
+      name: found.name,
+      shortName: found.shortName,
+      color: found.color,
+      captain: found.captain,
+      captainNote: found.captainNote,
+      updatedAt: found.updatedAt,
+      players: found.players,
+    });
+  }
+  return squads;
+}
+
+function isQuotaOrBlockReason(reason: string | undefined): boolean {
+  if (!reason) return false;
+  return /exceeded|blocked|limit|too many|rate/i.test(reason);
+}
+
 const FEED_CACHE_KEY = 'live_world_matches_v3';
 const SCORECARD_CACHE_PREFIX = 'live_scorecard_v1:';
 const DEFAULT_TTL_MS = Math.max(60_000, Number(process.env.LIVE_FEED_TTL_MS ?? 20 * 60 * 1000) || 20 * 60 * 1000);
 const MAX_CURRENT_MATCH_PAGES = 5;
 const MANUAL_COOLDOWN_MS = 60_000;
 const SCORECARD_LIVE_TTL_MS = 2 * 60 * 1000;
+const SCORECARD_NOT_FOUND_TTL_MS = 2 * 60 * 60 * 1000;
+const SCORECARD_TRANSIENT_TTL_MS = 15 * 60 * 1000;
 
 function extractShortName(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -236,6 +343,7 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
   private lastError: string | null = null;
   private inFlight: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private scorecardBlockedUntil = 0;
 
   constructor(@Inject(StoreService) private readonly store: StoreService) {}
 
@@ -449,27 +557,54 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
     const match = this.matches.find((m) => m.id === id);
     if (!match) throw new NotFoundException(`Live match '${id}' not found`);
 
+    const summary = buildScorecardSummary(match);
+    const squads = buildMatchedSquads(match);
+    const enrich = (base: Omit<LiveScorecardResponse, 'summary' | 'squads'>): LiveScorecardResponse => ({
+      ...base,
+      summary,
+      squads,
+    });
+
+    const fallbackMessage =
+      'Detailed batting and bowling lines are not published for this fixture yet. Showing live innings summary and available squads.';
+
     const cacheKey = `${SCORECARD_CACHE_PREFIX}${id}`;
     const cached = this.store.getCache<LiveScorecardResponse>(cacheKey);
-    if (cached && !force) {
+    if (cached) {
       const ageMs = Date.now() - Date.parse(cached.updatedAt);
-      const maxAge = match.matchEnded || !cached.value.available ? 6 * 60 * 60 * 1000 : SCORECARD_LIVE_TTL_MS;
-      if (ageMs < maxAge) return cached.value;
+      const isTransient =
+        !cached.value.available &&
+        (Boolean(cached.value.transient) || isQuotaOrBlockReason(cached.value.message ?? undefined));
+      const maxAge = isTransient
+        ? SCORECARD_TRANSIENT_TTL_MS
+        : !cached.value.available
+          ? SCORECARD_NOT_FOUND_TTL_MS
+          : match.matchEnded
+            ? 6 * 60 * 60 * 1000
+            : SCORECARD_LIVE_TTL_MS;
+      const shouldServeCached =
+        (!force && ageMs < maxAge) || (isTransient && Date.now() < this.scorecardBlockedUntil);
+      if (shouldServeCached) {
+        return enrich({
+          ...cached.value,
+          message: cached.value.available ? null : fallbackMessage,
+        });
+      }
     }
 
-    if (!config.cricketApiKey) {
-      return {
+    if (!config.cricketApiKey || Date.now() < this.scorecardBlockedUntil) {
+      return enrich({
         matchId: id,
         available: false,
-        message: 'CRICKET_API_KEY is not configured.',
+        message: fallbackMessage,
         innings: [],
         tossWinner: match.tossWinner,
         tossChoice: match.tossChoice,
         matchWinner: match.matchWinner,
-        cachedAt: null,
+        cachedAt: cached?.updatedAt ?? null,
         hitsToday: this.hitsToday,
         hitsLimit: this.hitsLimit,
-      };
+      });
     }
 
     const url = `${config.cricketApiBaseUrl}/match_scorecard?apikey=${encodeURIComponent(config.cricketApiKey)}&id=${encodeURIComponent(id)}`;
@@ -478,10 +613,10 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
     try {
       const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) {
-        return {
+        return enrich({
           matchId: id,
           available: false,
-          message: `Scorecard provider returned HTTP ${res.status}.`,
+          message: fallbackMessage,
           innings: [],
           tossWinner: match.tossWinner,
           tossChoice: match.tossChoice,
@@ -489,7 +624,7 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
           cachedAt: null,
           hitsToday: this.hitsToday,
           hitsLimit: this.hitsLimit,
-        };
+        });
       }
 
       const json = (await res.json()) as {
@@ -533,11 +668,18 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
 
       const rawCard = json.data?.scorecard;
       if (json.status !== 'success' || !Array.isArray(rawCard) || rawCard.length === 0) {
-        const result: LiveScorecardResponse = {
+        const transient = isQuotaOrBlockReason(json.reason);
+        if (transient) {
+          this.scorecardBlockedUntil = Date.now() + SCORECARD_TRANSIENT_TTL_MS;
+        }
+        const stored: LiveScorecardResponse = {
           matchId: id,
           available: false,
-          message: json.reason || 'Detailed scorecard is not published for this match yet.',
+          message: fallbackMessage,
+          transient,
           innings: [],
+          summary,
+          squads,
           tossWinner: json.data?.tossWinner ?? match.tossWinner,
           tossChoice: json.data?.tossChoice ?? match.tossChoice,
           matchWinner: json.data?.matchWinner ?? match.matchWinner,
@@ -545,8 +687,8 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
           hitsToday: this.hitsToday,
           hitsLimit: this.hitsLimit,
         };
-        this.store.setCache(cacheKey, result);
-        return result;
+        this.store.setCache(cacheKey, stored);
+        return stored;
       }
 
       const innings: LiveScorecardInning[] = rawCard.map((inn) => ({
@@ -592,6 +734,8 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
         available: true,
         message: null,
         innings,
+        summary,
+        squads,
         tossWinner: json.data?.tossWinner ?? match.tossWinner,
         tossChoice: json.data?.tossChoice ?? match.tossChoice,
         matchWinner: json.data?.matchWinner ?? match.matchWinner,
@@ -601,11 +745,11 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
       };
       this.store.setCache(cacheKey, result);
       return result;
-    } catch (err) {
-      return {
+    } catch {
+      return enrich({
         matchId: id,
         available: false,
-        message: err instanceof Error ? err.message : 'Unable to fetch scorecard right now.',
+        message: fallbackMessage,
         innings: [],
         tossWinner: match.tossWinner,
         tossChoice: match.tossChoice,
@@ -613,7 +757,7 @@ export class LiveFeedService implements OnModuleInit, OnModuleDestroy {
         cachedAt: null,
         hitsToday: this.hitsToday,
         hitsLimit: this.hitsLimit,
-      };
+      });
     } finally {
       clearTimeout(timeout);
     }

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api, loadStoredAuth, saveStoredAuth } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -18,7 +19,7 @@ function passwordStrength(pw: string): { score: number; label: string; color: st
   if (score <= 1) return { score: 1, label: 'Weak', color: '#dc2626' };
   if (score === 2) return { score: 2, label: 'Fair', color: '#d97706' };
   if (score === 3) return { score: 3, label: 'Good', color: '#2563eb' };
-  return { score: 4, label: 'Strong', color: '#007a5e' };
+  return { score: 4, label: 'Strong', color: '#1d4ed8' };
 }
 
 function LoginForm() {
@@ -89,6 +90,9 @@ function LoginForm() {
 
   return (
     <div className="login-shell">
+      <div className="login-theme-corner">
+        <ThemeToggle variant="surface" />
+      </div>
       <div className="login-layout">
         {/* Friendly Feature Showcase Panel */}
         <aside className="login-hero">
