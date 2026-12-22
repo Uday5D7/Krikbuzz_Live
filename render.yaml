@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: krikbuzz-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --include=dev && npm run build --workspace @krikbuzz/shared && npm run build --workspace @krikbuzz/api
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    # To keep SQLite data across redeploys/restarts, switch plan to `starter`,
+    # set DATABASE_PATH=/var/data/krikbuzz.db, and uncomment the disk block below:
+    # disk:
+    #   name: krikbuzz-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: ALLOWED_ORIGINS
+        value: https://krikbuzz-live-b3jc.vercel.app
+      - key: ENABLE_SIMULATOR
+        value: "true"
+      - key: SIMULATOR_INTERVAL_MS
+        value: "2500"
+      - key: DEMO_OVERS
+        value: "10"
+      - key: CRICKET_API_BASE_URL
+        value: https://api.cricapi.com/v1
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: AI_DAILY_BUDGET_USD
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CRICKET_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

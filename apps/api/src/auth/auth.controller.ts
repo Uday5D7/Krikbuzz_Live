@@ -19,20 +19,22 @@ import { AuthService, toPublicUser } from './auth.service.js';
 const REFRESH_COOKIE = 'krikbuzz_rt';
 
 function setRefreshCookie(res: Response, token: string): void {
+  const isProd = config.nodeEnv === 'production';
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: config.nodeEnv === 'production',
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
     path: '/api/auth',
     maxAge: config.refreshTokenTtlSec * 1000,
   });
 }
 
 function clearRefreshCookie(res: Response): void {
+  const isProd = config.nodeEnv === 'production';
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: config.nodeEnv === 'production',
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
     path: '/api/auth',
   });
 }
