@@ -60,48 +60,11 @@ export interface LiveFeedMeta {
   stale: boolean;
 }
 
-export interface LiveScoreEvent {
-  id: string;
-  matchId: string;
-  at: string;
-  inning: string;
-  runs: number;
-  wickets: number;
-  overs: number;
-  runRate: number;
-  deltaRuns: number;
-  deltaWickets: number;
-  summary: string;
-}
-
 export interface LiveFeedResponse {
   matches: LiveWorldMatch[];
   series: string[];
   counts: { all: number; live: number; upcoming: number; recent: number };
   meta: LiveFeedMeta;
-}
-
-export interface ScorecardSummaryInning {
-  inning: string;
-  runs: number;
-  wickets: number;
-  overs: number;
-  legalBalls: number;
-  maxOvers: number | null;
-  progressPct: number | null;
-  runRate: number;
-  wicketsLeft: number;
-}
-
-export interface ScorecardSquad {
-  slug: string;
-  name: string;
-  shortName: string;
-  color: string;
-  captain: string;
-  captainNote?: string;
-  updatedAt: string;
-  players: SquadPlayer[];
 }
 
 export interface LiveScorecardResponse {
@@ -130,12 +93,8 @@ export interface LiveScorecardResponse {
       economy: number;
     }>;
     extras: { r: number; b: number; lb: number; w: number; nb: number; p: number };
-    totals: { r: number; w: number; o: number; rr?: number } | null;
-    yetToBat?: string[];
-    teamSlug?: string | null;
+    totals: { r: number; w: number; o: number } | null;
   }>;
-  summary?: ScorecardSummaryInning[];
-  squads?: ScorecardSquad[];
   tossWinner: string | null;
   tossChoice: string | null;
   matchWinner: string | null;
@@ -317,11 +276,6 @@ export const api = {
   getLiveScorecard: (id: string, force = false) =>
     apiFetch<LiveScorecardResponse>(
       `/api/live/matches/${encodeURIComponent(id)}/scorecard${force ? '?force=true' : ''}`,
-    ),
-
-  getLiveTimeline: (id: string) =>
-    apiFetch<{ matchId: string; events: LiveScoreEvent[] }>(
-      `/api/live/matches/${encodeURIComponent(id)}/timeline`,
     ),
 
   listMatches: () =>

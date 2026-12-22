@@ -30,7 +30,6 @@ import {
   loadStoredAuth,
   saveMatchSnapshot,
   type AskResponse,
-  type SquadPlayer,
 } from '@/lib/api';
 import { Navbar } from './Navbar';
 import { RequireAuth } from './RequireAuth';
@@ -65,8 +64,6 @@ function MatchCentreContent({ matchId }: { matchId: string }) {
   const [connectionStatus, setConnectionStatus] = useState<'live' | 'syncing' | 'offline'>('syncing');
   const [activeTab, setActiveTab] = useState<TabKey>('live');
   const [selectedInnings, setSelectedInnings] = useState<1 | 2>(1);
-  const [viewedSquadSlug, setViewedSquadSlug] = useState<string | null>(null);
-  const [viewedSquadPlayers, setViewedSquadPlayers] = useState<SquadPlayer[]>([]);
   const [alertBanner, setAlertBanner] = useState<{ text: string; tone: 'wicket' | 'six' | 'info' } | null>(null);
 
   const [user, setUser] = useState<UserPublic | null>(null);
@@ -464,43 +461,6 @@ function MatchCentreContent({ matchId }: { matchId: string }) {
     );
   }, [detail, selectedInnings]);
 
-  const viewedTeamName = viewedInn?.battingTeam.name ?? '';
-  const viewedTeamShort = viewedInn?.battingTeam.shortName ?? '';
-
-  useEffect(() => {
-    if (!viewedTeamName && !viewedTeamShort) return;
-    let cancelled = false;
-    api
-      .listTeams('all')
-      .then((res) => {
-        const match = res.teams.find(
-          (t) =>
-            t.name.toLowerCase() === viewedTeamName.toLowerCase() ||
-            t.shortName.toLowerCase() === viewedTeamShort.toLowerCase(),
-        );
-        if (!match) {
-          if (!cancelled) {
-            setViewedSquadSlug(null);
-            setViewedSquadPlayers([]);
-          }
-          return null;
-        }
-        return api.getTeam(match.slug);
-      })
-      .then((teamRes) => {
-        if (!cancelled && teamRes?.team) {
-          setViewedSquadSlug(teamRes.team.slug);
-          setViewedSquadPlayers(teamRes.team.players);
-        }
-      })
-      .catch(() => {
-        // ignore optional squad lookup failures
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [viewedTeamName, viewedTeamShort]);
-
   if (loading && !detail) {
     return (
       <div className="page-shell">
@@ -790,164 +750,86 @@ function MatchCentreContent({ matchId }: { matchId: string }) {
                   className={`filter-pill ${selectedInnings === inn.innings ? 'active' : ''}`}
                   onClick={() => setSelectedInnings(inn.innings)}
                 >
-                  {inn.battingTeam.shortName} ({inn.runs}-{inn.wickets})
+                  {inn.battingTeam.shortName} ({inn.runs}/{inn.wickets})
                 </button>
               ))}
             </div>
           )}
 
-          {(() => {
-            return (
-              <div className="cbz-inning-block">
-                <div className="cbz-inning-head">
-                  <span>{viewedInn.battingTeam.name}</span>
-                  <strong className="tabular">
-                    {viewedInn.runs}-{viewedInn.wickets} ({viewedInn.overs} Ov)
-                  </strong>
-                </div>
+          <h3>{viewedInn.battingTeam.name} Batting</h3>
+          <div className="table-wrap">
+            <table className="stats-table tabular">
+              <thead>
+                <tr>
+                  <th>Batter</th>
+                  <th>R</th>
+                  <th>B</th>
+                  <th>4s</th>
+                  <th>6s</th>
+                  <th>SR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {viewedInn.batters.map((b) => (
+                  <tr key={b.name}>
+                    <td>
+                      <strong>{b.name}{b.onStrike ? ' *' : ''}</strong>
+                      <small className="dismissal-text">{b.dismissal}</small>
+                    </td>
+                    <td><strong>{b.runs}</strong></td>
+                    <td>{b.balls}</td>
+                    <td>{b.fours}</td>
+                    <td>{b.sixes}</td>
+                    <td>{b.strikeRate.toFixed(1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-                <div className="table-wrap">
-                  <table className="cbz-table tabular">
-                    <thead>
-                      <tr>
-                        <th className="cbz-col-name">Batter</th>
-                        <th className="cbz-col-dismissal" aria-label="Dismissal" />
-                        <th>R</th>
-                        <th>B</th>
-                        <th>4s</th>
-                        <th>6s</th>
-                        <th>SR</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {viewedInn.batters.map((b) => (
-                        <tr key={b.name}>
-                          <td className="cbz-col-name">
-                            <span className="cbz-player-link">
-                              {b.name}
-                              {b.onStrike ? ' *' : ''}
-                            </span>
-                          </td>
-                          <td className="cbz-col-dismissal">
-                            {b.out ? b.dismissal : 'batting'}
-                          </td>
-                          <td><strong>{b.runs}</strong></td>
-                          <td>{b.balls}</td>
-                          <td>{b.fours}</td>
-                          <td>{b.sixes}</td>
-                          <td>{b.strikeRate.toFixed(2)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+          <p className="extras-line tabular">
+            Extras: <strong>{viewedInn.extras.total}</strong> (w {viewedInn.extras.wides}, nb{' '}
+            {viewedInn.extras.noBalls}, b {viewedInn.extras.byes}, lb {viewedInn.extras.legByes})
+          </p>
 
-                <div className="cbz-kv-row tabular">
-                  <span className="cbz-kv-label">Extras</span>
-                  <span className="cbz-kv-value">
-                    <strong>{viewedInn.extras.total}</strong> (b {viewedInn.extras.byes}, lb{' '}
-                    {viewedInn.extras.legByes}, w {viewedInn.extras.wides}, nb{' '}
-                    {viewedInn.extras.noBalls}, p 0)
-                  </span>
-                </div>
+          <h3>{viewedInn.bowlingTeam.name} Bowling</h3>
+          <div className="table-wrap">
+            <table className="stats-table tabular">
+              <thead>
+                <tr>
+                  <th>Bowler</th>
+                  <th>O</th>
+                  <th>M</th>
+                  <th>R</th>
+                  <th>W</th>
+                  <th>ECON</th>
+                </tr>
+              </thead>
+              <tbody>
+                {viewedInn.bowlers.map((b) => (
+                  <tr key={b.name}>
+                    <td><strong>{b.name}</strong></td>
+                    <td>{b.overs}</td>
+                    <td>{b.maidens}</td>
+                    <td>{b.runsConceded}</td>
+                    <td><strong>{b.wickets}</strong></td>
+                    <td>{b.economy.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-                <div className="cbz-kv-row cbz-total-row tabular">
-                  <span className="cbz-kv-label">Total</span>
-                  <span className="cbz-kv-value">
-                    <strong>
-                      {viewedInn.runs}-{viewedInn.wickets}
-                    </strong>{' '}
-                    ({viewedInn.overs} Overs, RR: {viewedInn.runRate.toFixed(2)})
-                  </span>
-                </div>
-
-                {viewedInn.batters.length > 0 && viewedSquadPlayers.length > 0 && (() => {
-                  const battedSet = new Set(viewedInn.batters.map((b) => b.name.toLowerCase()));
-                  const remaining = viewedSquadPlayers.filter(
-                    (pl) => !battedSet.has(pl.name.toLowerCase()),
-                  );
-                  if (remaining.length === 0) return null;
-                  return (
-                    <div className="cbz-yet-row">
-                      <span className="cbz-kv-label">Yet to bat</span>
-                      <span className="cbz-yet-list">
-                        {remaining.map((pl, idx) => {
-                          const suffix =
-                            pl.tag === 'C/WK'
-                              ? ' (c & wk)'
-                              : pl.tag === 'C'
-                                ? ' (c)'
-                                : pl.tag === 'WK'
-                                  ? ' (wk)'
-                                  : '';
-                          return (
-                            <span key={pl.name}>
-                              {viewedSquadSlug ? (
-                                <Link href={`/teams/${viewedSquadSlug}`} className="cbz-player-link">
-                                  {pl.name}
-                                  {suffix}
-                                </Link>
-                              ) : (
-                                <span className="cbz-player-link">
-                                  {pl.name}
-                                  {suffix}
-                                </span>
-                              )}
-                              {idx < remaining.length - 1 ? ', ' : ''}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    </div>
-                  );
-                })()}
-
-                <div className="table-wrap" style={{ marginTop: 10 }}>
-                  <table className="cbz-table tabular">
-                    <thead>
-                      <tr>
-                        <th className="cbz-col-bowler">Bowler</th>
-                        <th>O</th>
-                        <th>M</th>
-                        <th>R</th>
-                        <th>W</th>
-                        <th>NB</th>
-                        <th>WD</th>
-                        <th>ECO</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {viewedInn.bowlers.map((b) => (
-                        <tr key={b.name}>
-                          <td className="cbz-col-bowler">
-                            <span className="cbz-player-link">{b.name}</span>
-                          </td>
-                          <td>{b.overs}</td>
-                          <td>{b.maidens}</td>
-                          <td>{b.runsConceded}</td>
-                          <td><strong>{b.wickets}</strong></td>
-                          <td>{b.noBalls}</td>
-                          <td>{b.wides}</td>
-                          <td>{b.economy.toFixed(2)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {viewedInn.fallOfWickets.length > 0 && (
-                  <div className="fow-box">
-                    <h4>Fall of Wickets</h4>
-                    <p className="tabular">
-                      {viewedInn.fallOfWickets
-                        .map((f) => `${f.wicketNumber}-${f.score} (${f.playerOut}, ${f.overs})`)
-                        .join(' • ')}
-                    </p>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {viewedInn.fallOfWickets.length > 0 && (
+            <div className="fow-box">
+              <h4>Fall of Wickets</h4>
+              <p className="tabular">
+                {viewedInn.fallOfWickets
+                  .map((f) => `${f.wicketNumber}-${f.score} (${f.playerOut}, ${f.overs})`)
+                  .join(' • ')}
+              </p>
+            </div>
+          )}
         </section>
       )}
 

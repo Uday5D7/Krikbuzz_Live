@@ -26,10 +26,5 @@ export class LiveFeedController {
   scorecard(@Param('id') id: string, @Query('force') force?: string) {
     return this.liveFeed.getScorecard(id, force === 'true' || force === '1');
   }
-
-  @Get('matches/:id/timeline')
-  timeline(@Param('id') id: string) {
-    return this.liveFeed.getMatchTimeline(id);
-  }
 }
 

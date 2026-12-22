@@ -83,16 +83,14 @@ function HomeContent() {
     try {
       const [simRes, worldRes] = await Promise.all([
         api.listMatches(),
-        (manual ? api.refreshLiveFeed() : api.getLiveFeed()).catch(() => null),
+        api.getLiveFeed().catch(() => null),
       ]);
       setSimMatches(simRes.matches);
       if (worldRes) {
         setWorldMatches(worldRes.matches);
       }
-      const syncedIso = worldRes?.meta?.lastSyncedAt;
-      const syncedDate = syncedIso ? new Date(syncedIso) : new Date();
       setLastUpdated(
-        syncedDate.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
       );
       setError(null);
       if (manual) notify('Scores updated.', 'success');
@@ -133,48 +131,7 @@ function HomeContent() {
 
       ws.onmessage = (event) => {
         try {
-          const msg = JSON.parse(String(event.data)) as
-            | WsServerMessage
-            | { type: 'world_update'; lastSyncedAt?: string }
-            | {
-                type: 'world_score_diff';
-                matchId?: string;
-                matchName?: string;
-                event?: { summary: string; deltaWickets: number };
-              };
-          if (msg.type === 'world_score_diff' && msg.matchId && msg.event) {
-            const label = msg.matchName ? msg.matchName.split(',')[0] : 'Live match';
-            notify(
-              `${label}: ${msg.event.summary}`,
-              msg.event.deltaWickets > 0 ? 'error' : 'info',
-            );
-            setFlashMap((prev) => ({ ...prev, [msg.matchId!]: Date.now() }));
-            setTimeout(() => {
-              setFlashMap((prev) => {
-                const copy = { ...prev };
-                delete copy[msg.matchId!];
-                return copy;
-              });
-            }, 1200);
-            return;
-          }
-          if (msg.type === 'world_update') {
-            api
-              .getLiveFeed()
-              .then((worldRes) => {
-                setWorldMatches(worldRes.matches);
-                if (worldRes.meta?.lastSyncedAt) {
-                  setLastUpdated(
-                    new Date(worldRes.meta.lastSyncedAt).toLocaleTimeString(undefined, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
-                  );
-                }
-              })
-              .catch(() => {});
-            return;
-          }
+          const msg = JSON.parse(String(event.data)) as WsServerMessage;
           if (msg.type === 'ball') {
             setSimMatches((prev) =>
               prev.map((item) =>

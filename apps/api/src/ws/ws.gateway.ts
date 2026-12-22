@@ -273,17 +273,6 @@ export class WsGatewayService implements OnModuleDestroy {
     }
   }
 
-  broadcastEvent(payload: Record<string, unknown>): void {
-    const frame = JSON.stringify(payload);
-    if (this.redisReady && this.redisPub) {
-      this.redisPub.publish(ALL_CHANNEL, frame).catch(() => {
-        this.fanOutLocal('*', frame);
-      });
-      return;
-    }
-    this.fanOutLocal('*', frame);
-  }
-
   private safeSend(ws: WebSocket, frame: string): void {
     if (ws.readyState === WebSocket.OPEN) {
       try {

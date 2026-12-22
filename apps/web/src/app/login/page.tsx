@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api, loadStoredAuth, saveStoredAuth } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
-import { ThemeToggle } from '@/components/ThemeToggle';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -90,9 +89,6 @@ function LoginForm() {
 
   return (
     <div className="login-shell">
-      <div className="login-theme-corner">
-        <ThemeToggle variant="surface" />
-      </div>
       <div className="login-layout">
         {/* Friendly Feature Showcase Panel */}
         <aside className="login-hero">
@@ -237,7 +233,7 @@ function LoginForm() {
                         <span
                           key={lvl}
                           style={{
-                            background: strength.score >= lvl ? strength.color : 'var(--border)',
+                            background: strength.score >= lvl ? strength.color : '#e2e8f0',
                           }}
                         />
                       ))}
